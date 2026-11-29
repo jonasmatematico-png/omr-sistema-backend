@@ -1,5 +1,6 @@
 # app.py
 # OMR Sistema 2.0 - Backend Completo (Supabase + Câmera OMR + Gemini + Relatórios PDF)
+# MUDANÇA TESTE LABORATORIO 2027 - JONAS
 import os
 from dotenv import load_dotenv
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), 'variaveis.env'))
@@ -15,6 +16,7 @@ import json as jsonlib
 from datetime import datetime
 import base64
 from openai import OpenAI
+from groq import Groq
 
 # ==========================================================
 # 📄 RELATÓRIOS PDF (Etapa 2!)
@@ -247,13 +249,111 @@ def get_tipos_avaliacao():
     except Exception as e:
         return jsonify({"sucesso": False, "erro": str(e)}), 500
 
+# ========================================================================
+# 🔒 ROTA 1: LISTAR TURMAS (FILTRADAS PELO PERFIL DO PROFESSOR) - VERSÃO FINAL
+# ========================================================================
 @app.route('/api/turmas', methods=['GET'])
-def get_turmas():
+def listar_turmas_filtradas():
     try:
-        response = supabase.table("turmas").select("*").execute()
-        return jsonify({'sucesso': True, 'turmas': response.data})
+        email_professor = request.args.get('email')
+        
+        if not email_professor:
+            return jsonify({"sucesso": False, "erro": "Professor não identificado"}), 401
+            
+        print(f"🔒 Buscando turmas permitidas para: {email_professor}")
+        
+        # 1. Busca o perfil de forma segura
+        response = supabase.table("perfis") \
+            .select("turmas_ids, modulos_ativos") \
+            .eq("email", email_professor) \
+            .execute()
+            
+        # 2. Se não encontrar o e-mail, retorna lista vazia (Segurança máxima!)
+        if not response.data or len(response.data) == 0:
+            print(f"⚠️ Perfil não encontrado para: {email_professor}")
+            return jsonify({"sucesso": True, "turmas": []})
+            
+        perfil = response.data[0]
+        
+        # 3. Se o perfil existir, mas não tiver turmas vinculadas
+        if not perfil.get("turmas_ids"):
+            print("⚠️ Professor sem turmas vinculadas.")
+            return jsonify({"sucesso": True, "turmas": []})
+            
+        # 4. O PULO DO GATO: Pedir EXATAMENTE as colunas que existem na sua tabela
+        turmas_resp = supabase.table("turmas") \
+            .select("id, nome, ano, serie") \
+            .in_("id", perfil["turmas_ids"]) \
+            .order("nome") \
+            .execute()
+            
+        print(f"✅ Sucesso! Liberadas {len(turmas_resp.data)} turmas.")
+        return jsonify({"sucesso": True, "turmas": turmas_resp.data})
+        
     except Exception as e:
-        return jsonify({'erro': str(e)}), 500
+        print(f"❌ Erro ao listar turmas: {e}")
+        return jsonify({"sucesso": False, "erro": str(e)}), 500
+
+# ========================================================================
+# 🔒 ROTA: OBTER PERFIL DO USUÁRIO (MÓDULOS E TURMAS) - VERSÃO BLINDADA
+# ========================================================================
+@app.route('/api/perfil', methods=['GET'])
+def obter_perfil():
+    try:
+        email = request.args.get('email')
+        
+        if not email:
+            return jsonify({"sucesso": False, "erro": "Email não fornecido"}), 400
+            
+        email_limpo = email.lower().strip()
+        print(f"🔍 Buscando perfil para: {email_limpo}")
+        
+        # 1. Busca no Supabase
+        response = supabase.table("perfis") \
+            .select("turmas_ids, modulos_ativos") \
+            .eq("email", email_limpo) \
+            .execute()
+            
+        # 2. Se não encontrar o usuário, retorna vazio (NÃO QUEBRA O SISTEMA!)
+        if not response.data or len(response.data) == 0:
+            print(f"⚠️ Perfil não encontrado para: {email_limpo}")
+            return jsonify({
+                "sucesso": True, 
+                "perfil": {
+                    "turmas_ids": [], 
+                    "modulos_ativos": []
+                }
+            })
+            
+        perfil = response.data[0]
+        
+        # 3. Normaliza os dados (garante que sejam listas, mesmo que o Supabase mande string ou None)
+        turmas = perfil.get("turmas_ids") or []
+        modulos = perfil.get("modulos_ativos") or []
+        
+        # Se vier como string do Postgres (ex: "{dissertativa, objetiva}"), converte para lista
+        if isinstance(modulos, str):
+            modulos = modulos.replace('{', '').replace('}', '').split(',') if modulos != '{}' else []
+            modulos = [m.strip() for m in modulos if m.strip()]
+            
+        if isinstance(turmas, str):
+            turmas = [int(x) for x in turmas.replace('{', '').replace('}', '').split(',') if x.strip()] if turmas != '{}' else []
+
+        print(f"✅ Perfil encontrado! Módulos: {modulos}, Turmas: {turmas}")
+        
+        return jsonify({
+            "sucesso": True, 
+            "perfil": {
+                "turmas_ids": turmas,
+                "modulos_ativos": modulos
+            }
+        })
+        
+    except Exception as e:
+        # 4. SE DER ERRO, ELE IMPRIME NO LOG DO RENDER E RETORNA JSON, NÃO QUEBRA A PÁGINA!
+        print(f"❌ ERRO CRÍTICO NO BACKEND (api/perfil): {e}")
+        return jsonify({"sucesso": False, "erro": str(e)}), 500
+
 
 @app.route('/api/turmas/<int:turma_id>/alunos', methods=['GET'])
 def get_alunos_turma(turma_id):
@@ -701,8 +801,20 @@ def pagina_baixar_gabaritos():
   }}
   function baixarEtiquetas() {{
     const t = document.getElementById('turma').value;
-    window.open('/api/etiquetas/' + t, '_blank');
-  }}
+    const p = document.getElementById('prova').value;
+    
+    if (!t) {{
+        alert('⚠️ Selecione uma turma primeiro!');
+        return;
+    }}
+    
+    let url = 'https://omr-backend-laboratorio.onrender.com/api/etiquetas/' + t;
+    if (p) {{
+        url += '?id_prova=' + p;
+    }}
+    
+    window.open(url, '_blank');
+}}
 </script>
 </body>
 </html>'''
@@ -956,78 +1068,6 @@ def teste_gemini():
         "resultados": resultados
     })
 
-@app.route('/api/corrigir_dissertativa', methods=['POST'])
-def corrigir_dissertativa():
-    """Matriz anti-cota: para cada modelo, tenta todas as chaves."""
-    try:
-        if not GEMINI_CHAVES:
-            return jsonify({"sucesso": False, "erro": "Nenhuma chave Gemini configurada"}), 500
-
-        dados = request.get_json() or {}
-        prompt = (dados.get('prompt') or '').strip()
-        imagens = dados.get('imagens') or []
-
-        if not prompt:
-            return jsonify({"sucesso": False, "erro": "Envie 'prompt'"}), 400
-        if not imagens:
-            return jsonify({"sucesso": False, "erro": "Envie 'imagens' (lista)"}), 400
-
-        parts = [{"text": prompt}]
-        for img in imagens:
-            mime = img.get('mime') or 'image/jpeg'
-            data = img.get('data') or ''
-            if data.startswith('data:'):
-                data = data.split(',', 1)[1] if ',' in data else ''
-            parts.append({"inline_data": {"mime_type": mime, "data": data}})
-
-        payload = {
-            "contents": [{"parts": parts}],
-            "generationConfig": {
-                "temperature": 0.2,
-                "responseMimeType": "application/json",
-            },
-        }
-
-        print(f"🤖 [GEMINI v5] {len(imagens)} imagem(ns) | {len(GEMINI_CHAVES)} chave(s) × {len(GEMINI_MODELOS)} modelo(s)")
-
-        ultimo_erro = None
-        for modelo in GEMINI_MODELOS:
-            for i, chave in enumerate(GEMINI_CHAVES):
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent?key={chave}"
-                try:
-                    resp = rq_http.post(url, json=payload, timeout=180)
-                except Exception as e:
-                    ultimo_erro = f"Chave {i+1}/{modelo}: rede ({e})"
-                    continue
-
-                if resp.status_code == 429:
-                    print(f"🔑 [GEMINI] Chave {i+1} + {modelo} sem cota (429) — pulando...")
-                    ultimo_erro = f"Chave {i+1}/{modelo}: 429"
-                    continue
-
-                if resp.status_code != 200:
-                    ultimo_erro = f"Chave {i+1}/{modelo}: erro {resp.status_code}"
-                    continue
-
-                saida = resp.json()
-                texto = saida["candidates"][0]["content"]["parts"][0]["text"]
-                print(f"✅ [GEMINI] Correção concluída com chave {i+1} + modelo {modelo}!")
-                return jsonify({
-                    "sucesso": True,
-                    "texto": texto,
-                    "modelo": modelo,
-                    "chave_usada": i + 1
-                })
-
-        return jsonify({
-            "sucesso": False,
-            "erro": f"Todas as chaves × modelos sem cota. Último: {ultimo_erro}"
-        }), 429
-
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"sucesso": False, "erro": str(e)}), 500
 
 @app.route('/api/corrigir_lote', methods=['POST'])
 def corrigir_lote():
@@ -3820,6 +3860,475 @@ def matriz_respostas(id_avaliacao):
         import traceback
         traceback.print_exc()
         return jsonify({"sucesso": False, "erro": str(e)}), 500
+
+# ==========================================================
+# 🧩 MÓDULO DE INCLUSÃO: GERAR ATIVIDADE ADAPTADA (TEA/TDAH)
+# Usa Groq (mesma IA do resto do sistema) ou Gemini se houver chaves
+# ==========================================================
+@app.route('/api/gerar_adaptacao', methods=['POST', 'OPTIONS'])
+def gerar_adaptacao():
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        dados = request.get_json() or {}
+        perfil = dados.get('perfil') or {}
+        atividade_original = (dados.get('atividade_original') or '').strip()
+        contexto = dados.get('contexto') or {}
+
+        if not perfil:
+            return jsonify({"sucesso": False, "erro": "Perfil do aluno não enviado"}), 400
+        if not atividade_original:
+            return jsonify({"sucesso": False, "erro": "Cole a atividade original"}), 400
+
+        tipo_nee = perfil.get('tipo_nee', 'TEA')
+        nivel = perfil.get('nivel_suporte', 3)
+        prefs = ", ".join(perfil.get('estrategias_preferenciais') or []) or "não informadas"
+        evitar = ", ".join(perfil.get('estrategias_evitar') or []) or "não informadas"
+        tempo_extra = perfil.get('tempo_adicional_minutos', 10)
+        obs = perfil.get('observacoes_geral') or "nenhuma"
+
+        regras_tea = (
+            "REGRAS PARA TEA:\n"
+            "- Linguagem literal e direta (sem metáforas, ironias ou duplo sentido).\n"
+            "- Frases curtas (máximo 15 palavras por frase).\n"
+            "- Divida cada questão em no máximo 3 passos numerados.\n"
+            "- Dê previsibilidade: informe no início quantas questões são.\n"
+            "- Inclua um exemplo resolvido antes da primeira questão.\n"
+            "- Sugira apoio visual concreto (descreva a imagem em 'imagem_sugerida').\n"
+        )
+        regras_tdah = (
+            "REGRAS PARA TDAH:\n"
+            "- Questões curtas (no máximo 3 linhas de enunciado).\n"
+            "- Destaque o comando principal em LETRAS MAIÚSCULAS.\n"
+            "- Varie o formato (múltipla escolha, verdadeiro/falso, completar).\n"
+            "- Inclua mensagens de incentivo a cada 3 questões (checkpoints).\n"
+            "- Evite blocos longos de texto; use listas.\n"
+        )
+        if tipo_nee == 'TEA_TDAH':
+            regras = regras_tea + "\n" + regras_tdah
+        elif tipo_nee == 'TDAH':
+            regras = regras_tdah
+        else:
+            regras = regras_tea
+
+        formato = (
+            '{"titulo":"...","instrucoes_gerais":"...",'
+            '"exemplo_resolvido":{"enunciado":"...","resposta":"..."},'
+            '"questoes":[{"numero":1,"enunciado":"...","passos":["passo 1","passo 2"],'
+            '"alternativas":["A) ...","B) ...","C) ...","D) ..."],'
+            '"resposta_correta":"A","imagem_sugerida":"descrição da imagem","dica_visual":"..."}],'
+            '"tempo_sugerido_minutos":30,"estrategias_aplicadas":["..."]}'
+        )
+
+        prompt = (
+            f"Você é um especialista em educação inclusiva brasileira (TEA e TDAH), "
+            f"com domínio da BNCC e dos descritores SAEB.\n\n"
+            f"PERFIL DO ALUNO:\n"
+            f"- NEE: {tipo_nee} | Nível de suporte: {nivel} (escala 1 a 5)\n"
+            f"- Estratégias que funcionam: {prefs}\n"
+            f"- Estratégias a evitar: {evitar}\n"
+            f"- Tempo adicional: {tempo_extra} minutos\n"
+            f"- Observações do professor: {obs}\n\n"
+            f"CONTEXTO DA AULA:\n"
+            f"- Disciplina: {contexto.get('disciplina', 'Matemática')}\n"
+            f"- Ano/Série: {contexto.get('ano', 'não informado')}\n"
+            f"- Tema: {contexto.get('tema', 'não informado')}\n"
+            f"- Habilidade/Descritor: {contexto.get('habilidade', 'não informado')}\n\n"
+            f"ATIVIDADE ORIGINAL:\n{atividade_original}\n\n"
+            f"TAREFA: Reescreva a atividade adaptada para este aluno.\n"
+            f"IMPORTANTE: MANTENHA o mesmo objetivo de aprendizagem e o mesmo conteúdo. "
+            f"Adapte a FORMA (linguagem, estrutura, apoios), não o conteúdo. Não infantilize.\n\n"
+            f"{regras}\n"
+            f"Responda SOMENTE um JSON válido neste formato exato:\n{formato}"
+        )
+
+        texto = None
+        modelo_usado = None
+
+        # 1) Tenta Gemini SOMENTE se houver chaves configuradas
+        if GEMINI_CHAVES:
+            try:
+                payload = {
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"},
+                }
+                texto, modelo_usado, _chave = _gemini_chamar(payload)
+            except Exception as e_g:
+                print(f"⚠️ [INCLUSÃO] Gemini falhou, usando Groq: {e_g}")
+                texto = None
+
+        # 2) Usa a Groq (mesma chave e modelo do /api/ia_geral que já funciona)
+        if not texto:
+            groq_key = os.environ.get('GROQ_API_KEY')
+            if not groq_key:
+                return jsonify({
+                    "sucesso": False,
+                    "erro": "Nenhuma IA configurada: defina GROQ_API_KEY no Render."
+                }), 500
+            client = OpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1")
+            chat = client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": "Você é um especialista em educação inclusiva brasileira (TEA e TDAH). Responda SOMENTE com JSON válido, sem texto extra."},
+                    {"role": "user", "content": prompt}
+                ],
+                model='qwen/qwen3.8-27b',
+                temperature=0.4,
+                max_tokens=4000,
+            )
+            texto = chat.choices[0].message.content
+            modelo_usado = 'Groq (qwen)'
+
+        # 3) Extrai o JSON com segurança (remove cercas ```json e textos extras)
+        adaptacao = None
+        try:
+            ini = texto.find('{')
+            fim = texto.rfind('}')
+            if ini != -1 and fim != -1 and fim > ini:
+                adaptacao = jsonlib.loads(texto[ini:fim + 1])
+        except Exception:
+            adaptacao = None
+
+        if not adaptacao:
+            adaptacao = {
+                "titulo": "Atividade adaptada",
+                "instrucoes_gerais": "",
+                "questoes": [{"numero": 1, "enunciado": texto}],
+                "tempo_sugerido_minutos": 30,
+                "estrategias_aplicadas": []
+            }
+
+        print(f"🧩 [INCLUSÃO] Adaptação gerada para {perfil.get('nome_aluno', '?')} ({tipo_nee}) com {modelo_usado}")
+        return jsonify({
+            "sucesso": True,
+            "adaptacao": adaptacao,
+            "prompt_usado": prompt,
+            "modelo": modelo_usado
+        })
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        erro_str = str(e)
+        if 'rate_limit' in erro_str.lower() or '429' in erro_str:
+            return jsonify({
+                "sucesso": False,
+                "erro": "⏰ Limite de requisições da IA atingido. Aguarde alguns segundos e tente novamente."
+            }), 429
+        return jsonify({"sucesso": False, "erro": erro_str}), 500
+
+# ========================================================================
+# 📊 DIAGNÓSTICO: DESEMPENHO POR QUESTÃO (MAIS ACERTADAS / MAIS ERRADAS)
+# ========================================================================
+@app.route('/api/diagnostico_questoes/<int:id_avaliacao>', methods=['GET'])
+def diagnostico_questoes(id_avaliacao):
+    try:
+        id_turma = request.args.get('id_turma')
+        
+        # 1. Buscar alunos (filtrados pela turma, se houver)
+        query_alunos = supabase.table('alunos').select('id')
+        if id_turma:
+            query_alunos = query_alunos.eq('id_turma', int(id_turma))
+        
+        alunos = query_alunos.execute().data
+        if not alunos:
+            return jsonify({"sucesso": True, "questoes": []})
+            
+        ids_alunos = [a['id'] for a in alunos]
+        
+        # 2. Buscar questões da avaliação
+        questoes = supabase.table('questoes') \
+            .select('id, numero, gabarito') \
+            .eq('id_avaliacao', id_avaliacao) \
+            .order('numero') \
+            .execute().data
+            
+        if not questoes:
+            return jsonify({"sucesso": True, "questoes": []})
+            
+        # 3. Buscar todas as respostas desses alunos nesta prova
+        respostas = supabase.table('respostas') \
+            .select('id_questao, correta') \
+            .in_('id_aluno', ids_alunos) \
+            .eq('id_avaliacao', id_avaliacao) \
+            .execute().data
+            
+        # 4. Agregar estatísticas por questão
+        stats = {}
+        for q in questoes:
+            stats[q['id']] = {
+                'numero': q['numero'],
+                'total': 0,
+                'acertos': 0,
+                'gabarito': q.get('gabarito', '-')
+            }
+            
+        for r in respostas:
+            q_id = r['id_questao']
+            if q_id in stats:
+                stats[q_id]['total'] += 1
+                if r.get('correta'):
+                    stats[q_id]['acertos'] += 1
+                    
+        # 5. Calcular porcentagens e formatar
+        resultado = []
+        for q_id, data in stats.items():
+            total = data['total']
+            acertos = data['acertos']
+            pct = round((acertos / total * 100), 1) if total > 0 else 0.0
+            
+            resultado.append({
+                'numero': data['numero'],
+                'total_respostas': total,
+                'acertos': acertos,
+                'erros': total - acertos,
+                'taxa_acerto': pct,
+                'gabarito': data['gabarito']
+            })
+            
+        # 6. Ordenar: da menor taxa de acerto (mais errada) para a maior (mais acertada)
+        resultado.sort(key=lambda x: x['taxa_acerto'])
+        
+        return jsonify({"sucesso": True, "questoes": resultado})
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"sucesso": False, "erro": str(e)}), 500
+
+# ==========================================================
+# 🚀 CORREÇÃO RÁPIDA: BUSCAR ALUNO + TURMA + PROVA (usa chave mestra, atravessa RLS)
+# ==========================================================
+@app.route('/api/dados_correcao_rapida/<int:id_aluno>', methods=['GET', 'OPTIONS'])
+def dados_correcao_rapida(id_aluno):
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        aluno = supabase_admin.table('alunos') \
+            .select('id, nome_completo, numero_chamada, id_turma') \
+            .eq('id', id_aluno).maybe_single().execute()
+        if not aluno.data:
+            return jsonify({"sucesso": False, "erro": f"Aluno {id_aluno} não encontrado"}), 404
+
+        a = aluno.data
+        nome_turma = 'Turma não identificada'
+        if a.get('id_turma'):
+            t = supabase_admin.table('turmas').select('nome').eq('id', a['id_turma']).maybe_single().execute()
+            if t.data:
+                nome_turma = t.data['nome']
+
+        # Última prova OBJETIVA da turma (para QRs antigos sem id_prova)
+        id_prova = None
+        if a.get('id_turma'):
+            ps = supabase_admin.table('avaliacoes') \
+                .select('id, nome, modo_correcao, tipo') \
+                .eq('id_turma', a['id_turma']) \
+                .order('id', desc=True).limit(20).execute()
+            for pv in (ps.data or []):
+                modo = str(pv.get('modo_correcao') or pv.get('tipo') or '').lower()
+                if 'objet' in modo or 'omr' in modo or 'multipla' in modo or 'multiple' in modo:
+                    id_prova = pv['id']
+                    break
+
+        return jsonify({
+            "sucesso": True,
+            "aluno": a,
+            "nome_turma": nome_turma,
+            "id_prova": id_prova
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"sucesso": False, "erro": str(e)}), 500
+
+        # ========================================================================
+# 🏷️ ROTA: GERAR ETIQUETAS DE QR CODE DA TURMA (PDF) - VERSÃO COMBO
+# ========================================================================
+@app.route('/api/etiquetas/<int:id_turma>', methods=['GET'])
+def gerar_etiquetas_turma(id_turma):
+    try:
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import cm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
+        from reportlab.lib.enums import TA_CENTER
+        import io
+        import qrcode
+
+        # 🆕 1. Pegar o ID da prova que veio do site (se houver)
+        id_prova = request.args.get('id_prova', type=int)
+
+        # 2. Buscar nome da turma
+        resp_turma = supabase_admin.table("turmas").select("nome").eq("id", id_turma).maybe_single().execute()
+        nome_turma = resp_turma.data['nome'] if resp_turma.data else f"Turma {id_turma}"
+
+        # 3. Buscar alunos da turma ordenados por número
+        resp_alunos = supabase_admin.table("alunos").select("id, nome_completo, numero_chamada").eq("id_turma", id_turma).order("numero_chamada").execute()
+        alunos = resp_alunos.data or []
+
+        if not alunos:
+            return "Nenhum aluno encontrado nesta turma.", 404
+
+        # 4. Preparar o documento PDF
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=1*cm, leftMargin=1*cm, topMargin=1*cm, bottomMargin=1*cm)
+        elements = []
+
+        styles = getSampleStyleSheet()
+        style_titulo = ParagraphStyle(name='Titulo', fontSize=16, alignment=TA_CENTER, spaceAfter=12)
+        style_nome = ParagraphStyle(name='Nome', fontSize=10, alignment=TA_CENTER, spaceAfter=2)
+        style_num = ParagraphStyle(name='Numero', fontSize=9, alignment=TA_CENTER, textColor='#666666')
+
+        elements.append(Paragraph(f"Etiquetas de QR Code - {nome_turma}", style_titulo))
+        elements.append(Spacer(1, 0.5*cm))
+
+        # 5. Montar a tabela de etiquetas (3 colunas)
+        dados_tabela = []
+        linha_atual = []
+        
+        for aluno in alunos:
+            nome = aluno.get('nome_completo', 'Sem nome')
+            num = str(aluno.get('numero_chamada', ''))
+            aluno_id = aluno['id']
+            
+            # 🆕 6. LÓGICA DO QR CODE: Se tiver prova, gera COMBO. Se não, genérico.
+            if id_prova:
+                qr_data = f"OMRALUNO:{id_prova}:{aluno_id}"
+            else:
+                qr_data = f"OMRCARD:{aluno_id}"
+            
+            # Gerar QR Code
+            qr = qrcode.QRCode(version=1, box_size=4, border=1)
+            qr.add_data(qr_data)
+            qr.make(fit=True)
+            img_qr = qr.make_image(fill_color="black", back_color="white")
+            
+            # Converter imagem para o formato do ReportLab
+            img_buffer = io.BytesIO()
+            img_qr.save(img_buffer, format='PNG')
+            img_buffer.seek(0)
+            qr_img = Image(img_buffer, width=2.5*cm, height=2.5*cm)
+            
+            celula = [
+                qr_img,
+                Paragraph(f"<b>{num}. {nome}</b>", style_nome),
+                Paragraph(nome_turma, style_num)
+            ]
+            linha_atual.append(celula)
+            
+            # A cada 3 etiquetas, fecha a linha
+            if len(linha_atual) == 3:
+                dados_tabela.append(linha_atual)
+                linha_atual = []
+        
+        # Completa a última linha se faltar
+        if linha_atual:
+            while len(linha_atual) < 3:
+                linha_atual.append("")
+            dados_tabela.append(linha_atual)
+
+        # 7. Estilo da tabela
+        tbl_style = TableStyle([
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ])
+
+        col_widths = [6.3*cm, 6.3*cm, 6.3*cm] # 3 colunas na folha A4
+        tbl = Table(dados_tabela, colWidths=col_widths)
+        tbl.setStyle(tbl_style)
+        elements.append(tbl)
+
+        # 8. Gerar e enviar o PDF
+        doc.build(elements)
+        buffer.seek(0)
+
+        nome_arquivo = f"etiquetas_{nome_turma.replace(' ', '_')}.pdf"
+        return send_file(buffer, mimetype='application/pdf', as_attachment=True, download_name=nome_arquivo)
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return f"Erro ao gerar etiquetas: {str(e)}", 500
+
+# ========================================================================
+# ✍️ CORREÇÃO DISSERTATIVA COM IA (QWEN 3.8 VISION) - MULTI-PÁGINA COM LOTES
+# ========================================================================
+@app.route('/api/corrigir_dissertativa', methods=['POST', 'OPTIONS'])
+def corrigir_dissertativa():
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        import json
+        from groq import Groq
+
+        data = request.json
+        prompt = data.get('prompt', '')
+        imagens = data.get('imagens', [])
+
+        if not prompt:
+            return jsonify({"sucesso": False, "erro": "Prompt não enviado."}), 400
+        if not imagens:
+            return jsonify({"sucesso": False, "erro": "Nenhuma imagem enviada."}), 400
+
+        chave = os.getenv("GROQ_API_KEY")
+        if not chave:
+            return jsonify({"sucesso": False, "erro": "Nenhuma chave Groq configurada no servidor."}), 500
+
+        client = Groq(api_key=chave)
+        MAX_IMG = 3  # limite do Qwen por chamada
+
+        # Divide as páginas em lotes de até 3
+        lotes = [imagens[i:i + MAX_IMG] for i in range(0, len(imagens), MAX_IMG)]
+        print(f"📸 [QWEN] {len(imagens)} página(s) -> {len(lotes)} lote(s)")
+
+        respostas_mescadas = {}  # numero -> objeto da questão
+
+        for idx, lote in enumerate(lotes):
+            conteudo = [{"type": "text", "text": prompt}]
+            for img in lote:
+                mime = img.get('mime', 'image/jpeg')
+                b64 = img.get('data', '')
+                if b64:
+                    conteudo.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime};base64,{b64}"}
+                    })
+
+            completion = client.chat.completions.create(
+                model="qwen/qwen3.8-27b",
+                messages=[{"role": "user", "content": conteudo}],
+                temperature=0.1,
+                max_tokens=2000
+            )
+
+            texto = completion.choices[0].message.content
+            texto = texto.replace("```json", "").replace("```", "").strip()
+
+            try:
+                analise = json.loads(texto)
+                if isinstance(analise, dict):
+                    analise = analise.get("respostas", analise.get("questoes", []))
+                for item in analise:
+                    num = item.get("numero")
+                    if num is not None:
+                        respostas_mescadas[int(num)] = item
+            except Exception as pe:
+                print(f"⚠️ [QWEN] Lote {idx+1} não retornou JSON válido: {pe}")
+
+        lista_final = [respostas_mescadas[k] for k in sorted(respostas_mescadas.keys())]
+
+        if not lista_final:
+            return jsonify({"sucesso": False, "erro": "A IA não retornou nenhuma questão. Verifique a legibilidade das fotos."}), 500
+
+        return jsonify({"sucesso": True, "texto": json.dumps(lista_final)})
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"sucesso": False, "erro": str(e)}), 500      
 
 # ==========================================================
 # 🚀 INICIALIZAÇÃO DO SERVIDOR (DEVE SER A ÚLTIMA COISA NO ARQUIVO!)
