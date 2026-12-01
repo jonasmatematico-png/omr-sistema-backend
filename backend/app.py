@@ -19,7 +19,10 @@ from openai import OpenAI
 from groq import Groq
 from functools import wraps
 import jwt
+<<<<<<< HEAD
 
+=======
+>>>>>>> bf5dccd699fc9de6a93409982541d88377857640
 
 # ==========================================================
 # 📄 RELATÓRIOS PDF (Etapa 2!)
@@ -75,6 +78,34 @@ if not SUPABASE_SERVICE_KEY:
 else:
     admin_supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
     print("✅ Cliente Admin do Supabase inicializado com sucesso.")
+
+# --- FUNÇÃO DE SEGURANÇA (FILTRO) ---
+def token_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        token = request.headers.get('Authorization')
+        
+        if not token:
+            return jsonify({'erro': 'Token de acesso não fornecido!'}), 401
+            
+        try:
+            # Se o token vier com "Bearer " na frente, a gente remove
+            if token.startswith('Bearer '):
+                token = token.split(" ")[1]
+            
+            # DECODIFICA O TOKEN (Aqui está o "pulo do gato"!)
+            # Você precisa pegar a "JWT Secret" nas configurações do seu Supabase
+            # (Settings -> API -> JWT Settings -> JWT Secret)
+            data = jwt.decode(token, "GU8DjHXvNevmE7eXDbjQN0tCtUJeQXmC+w6PQYBycqsDydMZAeAk1YPFL3jh6oLwFOUVLaqJBnmDhW2Umy0X9g==", algorithms=["HS256"])
+            
+            # Guarda o ID do professor na variável 'g' para usar na rota
+            g.current_user_id = data['sub'] 
+            
+        except Exception as e:
+            return jsonify({'erro': 'Token inválido ou expirado!'}), 401
+            
+        return f(*args, **kwargs)
+    return decorated
 
 
 # --- FUNÇÃO DE SEGURANÇA (FILTRO) ---
@@ -163,7 +194,9 @@ def criar_professor():
     except Exception as e:
         import traceback
         traceback.print_exc()
-        return jsonify({"sucesso": False, "erro": str(e)}), 500# ========================================================================
+        return jsonify({"sucesso": False, "erro": str(e)}), 500
+    
+# ========================================================================
 # 📄 ROTA: Consultar número de páginas de uma prova
 # Usado pelo Corretor por Foto para saber quantas fotos esperar
 # ========================================================================
