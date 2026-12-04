@@ -2,8 +2,11 @@ import csv
 from supabase import create_client, Client
 
 # 🔑 Configuração do Supabase
-SUPABASE_URL = "https://mkqnaiuplkqiitwxltli.supabase.co"
-SUPABASE_KEY = "sb_publishable_r-Tqilnqa8Q6iDURFV14rQ_W2wFuZoK"
+import os
+from dotenv import load_dotenv
+load_dotenv()
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 cache_turmas = {}
