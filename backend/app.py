@@ -5,7 +5,7 @@ import os
 from dotenv import load_dotenv
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), 'variaveis.env'))
 from flask import Flask, jsonify, request, send_file, g
-from flask_cors import CORS
+from flask_cors import CORS, cross_origin
 from supabase import create_client, Client
 import os
 import io
@@ -4352,7 +4352,6 @@ def corrigir_dissertativa():
         return jsonify({"sucesso": False, "erro": str(e)}), 500
     
     
-    
 # ========================================================================
 # ✍️ ROTA GERAR ATIVIDADES DE REFORÇO PERSONALIZADAS (USANDO IA)
 # ========================================================================
@@ -4408,5 +4407,3 @@ if __name__ == '__main__':
     print(f"📡 Servidor rodando na porta: {port}")
     
     app.run(host='0.0.0.0', port=port, debug=False)
-
-    
