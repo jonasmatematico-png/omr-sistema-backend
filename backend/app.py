@@ -4350,45 +4350,49 @@ def corrigir_dissertativa():
         import traceback
         traceback.print_exc()
         return jsonify({"sucesso": False, "erro": str(e)}), 500
-        zz
-
-        @app.route('/api/gerar_reforco', methods=['POST', 'OPTIONS'])
-        @cross_origin()  # ← IMPORTANTE! Adiciona os headers CORS
-        def gerar_reforco():
-            if request.method == 'OPTIONS':
-                return '', 200
     
-            dados = request.get_json()
-            id_aluno = dados.get('id_aluno')
-            ae_defasada = dados.get('ae_defasada', '')
-            contexto = dados.get('contexto', '')
     
-            # Monta o prompt para a IA (Groq/Gemini)
-            prompt = f"""Você é um professor de Matemática experiente.
-        Gere uma atividade de reforço personalizada para um aluno com as seguintes características:
-
-        - AE defasada (habilidade): {ae_defasada}
-        - Contexto do aluno: {contexto}
-
-        A atividade deve ter:
-        1. 5 questões graduadas (fácil → médio → difícil)
-        2. Linguagem simples e direta
-        3. Exemplos resolvidos antes de cada questão
-        4. Contextualização com situações do cotidiano
-        5. Gabarito comentado ao final
-
-        Formato: texto corrido, pronto para imprimir."""
     
-            try:
-                # Chama a IA (adapte conforme seu provedor)
-                resposta_ia = chamar_ia(prompt)  # ← sua função existente
+# ========================================================================
+# ✍️ ROTA GERAR ATIVIDADES DE REFORÇO PERSONALIZADAS (USANDO IA)
+# ========================================================================
+@app.route('/api/gerar_reforco', methods=['POST', 'OPTIONS'])
+@cross_origin()
+def gerar_reforco():
+    if request.method == 'OPTIONS':
+        return '', 200
+    
+    dados = request.get_json()
+    id_aluno = dados.get('id_aluno')
+    ae_defasada = dados.get('ae_defasada', '')
+    contexto = dados.get('contexto', '')
+    
+    # Monta o prompt para a IA
+    prompt = f"""Você é um professor de Matemática experiente.
+Gere uma atividade de reforço personalizada para um aluno com as seguintes características:
+
+- AE defasada (habilidade): {ae_defasada}
+- Contexto do aluno: {contexto}
+
+A atividade deve ter:
+1. 5 questões graduadas (fácil → médio → difícil)
+2. Linguagem simples e direta
+3. Exemplos resolvidos antes de cada questão
+4. Contextualização com situações do cotidiano
+5. Gabarito comentado ao final
+
+Formato: texto corrido, pronto para imprimir."""
+    
+    try:
+        # Chama a IA (adapte conforme seu provedor - Groq, Gemini, etc.)
+        resposta_ia = chamar_ia(prompt)  # ← sua função existente
         
-                return jsonify({
-                    'sucesso': True,
-                    'atividade': resposta_ia
-                })
-            except Exception as e:
-                return jsonify({'sucesso': False, 'erro': str(e)}), 500  
+        return jsonify({
+            'sucesso': True,
+            'atividade': resposta_ia
+        })
+    except Exception as e:
+        return jsonify({'sucesso': False, 'erro': str(e)}), 500
 
 # ==========================================================
 # 🚀 INICIALIZAÇÃO DO SERVIDOR (DEVE SER A ÚLTIMA COISA NO ARQUIVO!)
