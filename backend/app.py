@@ -3725,6 +3725,8 @@ def ia_geral():
         
         # 3. Chama a Groq
         from openai import OpenAI
+        import os
+        groq_key = os.environ.get('GROQ_API_KEY') or os.environ.get('GROQ_KEY')
         client = OpenAI(
             api_key=groq_key,
             base_url="https://api.groq.com/openai/v1"
@@ -4353,66 +4355,113 @@ def corrigir_dissertativa():
     
     
 # ========================================================================
-# ✍️ ROTA GERAR ATIVIDADES DE REFORÇO PERSONALIZADAS (USANDO IA)
+# 📚 ROTA: GERAR REFORÇO (APOIO PEDAGÓGICO) - USA O MESMO PADRÃO DA IA_GERAL
 # ========================================================================
 @app.route('/api/gerar_reforco', methods=['POST', 'OPTIONS'])
 def gerar_reforco():
-    print("🔍 [GERAR_REFORCO] Rota chamada!")
-    
+    # 1. Responder ao preflight do CORS
     if request.method == 'OPTIONS':
-        return '', 200
-    
-    try:
-        dados = request.get_json()
-        print(f"📦 [GERAR_REFORCO] Dados: {dados}")
+        return '', 204
         
-        ae_defasada = dados.get('ae_defasada', '')
-        contexto = dados.get('contexto', '')
+    try:
+        data = request.json
+        ae_defasada = data.get('ae_defasada', '')
+        contexto = data.get('contexto', '')
+        id_aluno = data.get('id_aluno')
         
         if not ae_defasada:
-            return jsonify({'sucesso': False, 'erro': 'Informe a AE defasada'}), 400
+            return jsonify({'sucesso': False, 'erro': 'AE defasada não informada'}), 400
+            
+        print(f"📚 [GERAR_REFORCO] AE: {ae_defasada}, Aluno: {id_aluno}")
         
-        # Monta o prompt
-        prompt = f"""Você é um professor de Matemática experiente.
-Gere uma atividade de reforço personalizada:
-
-- AE defasada: {ae_defasada}
-- Contexto: {contexto if contexto else 'Sem contexto extra'}
-
-A atividade deve ter:
-1. Explicação simples da habilidade
-2. 1 exemplo resolvido
-3. 5 questões graduadas (fácil → difícil)
-4. Gabarito comentado"""
+        # 2. Pega a chave da Groq do Render (MESMO PADRÃO DA IA_GERAL)
+        import os
+        groq_key = os.environ.get('GROQ_API_KEY')
+        if not groq_key:
+            print("❌ [GERAR_REFORCO] Chave GROQ_API_KEY não configurada!")
+            return jsonify({
+                'sucesso': False, 
+                'erro': 'Chave da IA não configurada no servidor.'
+            }), 500
         
-        print("🤖 [GERAR_REFORCO] Chamando IA...")
+        print(f"🔑 [GERAR_REFORCO] Chave Groq: {groq_key[:10]}...")
         
-        # 🎯 USA O MESMO PADRÃO DO SEU SISTEMA
+        # 3. Chama a Groq (MESMO PADRÃO DA IA_GERAL)
+        from openai import OpenAI
         client = OpenAI(
             api_key=groq_key,
             base_url="https://api.groq.com/openai/v1"
         )
         
-        chat = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+        # 🎯 MESMO MODELO QUE JÁ FUNCIONA
+        modelo = 'qwen/qwen3.8-27b'
+        
+        # Monta o prompt pedagógico
+        prompt = f"""Você é um professor especialista em recuperação de aprendizagem.
+
+Gere uma ATIVIDADE DE REFORÇO personalizada para um aluno em acompanhamento pedagógico.
+
+DADOS:
+- AE/Habilidade defasada: {ae_defasada}
+- Contexto informado pelo professor: {contexto if contexto else 'Sem contexto adicional'}
+
+A atividade deve conter:
+1. 📖 Explicação simples da habilidade (2-3 parágrafos, linguagem acessível)
+2. ✏️ 1 exemplo resolvido passo a passo
+3. 📝 5 questões graduadas (fácil → médio → difícil)
+4. ✅ Gabarito comentado ao final
+
+Use linguagem acolhedora, sem constranger o aluno. Contextualize com situações do cotidiano.
+Formato: texto organizado, pronto para imprimir."""
+        
+        print(f"🚀 [GERAR_REFORCO] Chamando Groq com modelo {modelo}...")
+        
+        chat_completion = client.chat.completions.create(
             messages=[
-                {"role": "system", "content": "Você é um professor de Matemática especialista em recuperação de aprendizagem."},
-                {"role": "user", "content": prompt}
+                {
+                    "role": "system",
+                    "content": "Você é um professor especialista em educação brasileira, com profundo conhecimento da BNCC, Currículo Paulista e descritores SAEB. Responda sempre em português do Brasil, com linguagem clara e didática."
+                },
+                {
+                    "role": "user",
+                    "content": prompt
+                }
             ],
+            model=modelo,
             temperature=0.7,
-            max_tokens=2048
+            max_tokens=4000,
         )
         
-        resposta = chat.choices[0].message.content
-        print(f"✅ [GERAR_REFORCO] IA respondeu com {len(resposta)} caracteres")
+        texto_final = chat_completion.choices[0].message.content
+        print(f"✅ [GERAR_REFORCO] Sucesso! Resposta com {len(texto_final)} caracteres")
         
-        return jsonify({'sucesso': True, 'atividade': resposta})
-    
+        return jsonify({
+            'sucesso': True, 
+            'atividade': texto_final
+        })
+        
     except Exception as e:
         import traceback
-        erro_detalhe = traceback.format_exc()
-        print(f"❌ [GERAR_REFORCO] ERRO: {erro_detalhe}")
-        return jsonify({'sucesso': False, 'erro': str(e)}), 500
+        erro_detalhado = traceback.format_exc()
+        print(f"❌ [GERAR_REFORCO] ERRO DETALHADO:\n{erro_detalhado}")
+        
+        erro_str = str(e).lower()
+        if 'rate_limit' in erro_str or '429' in erro_str:
+            return jsonify({
+                'sucesso': False, 
+                'erro': '⏰ Limite de requisições atingido. Aguarde alguns segundos e tente novamente.'
+            }), 429
+        
+        if 'api_key' in erro_str or 'authentication' in erro_str or '401' in erro_str:
+            return jsonify({
+                'sucesso': False, 
+                'erro': '🔑 Chave da API inválida. Contate o administrador.'
+            }), 401
+        
+        return jsonify({
+            'sucesso': False, 
+            'erro': f'Erro interno: {str(e)[:200]}'
+        }), 500
 
 # ==========================================================
 # 🚀 INICIALIZAÇÃO DO SERVIDOR (DEVE SER A ÚLTIMA COISA NO ARQUIVO!)
