@@ -4352,45 +4352,65 @@ def corrigir_dissertativa():
         return jsonify({"sucesso": False, "erro": str(e)}), 500
     
     
-# ========================================================================
-# ✍️ ROTA GERAR ATIVIDADES DE REFORÇO PERSONALIZADAS (USANDO IA)
-# ========================================================================
 @app.route('/api/gerar_reforco', methods=['POST', 'OPTIONS'])
-@cross_origin()
 def gerar_reforco():
+    print("🔍 [GERAR_REFORCO] Rota chamada!")
+    
     if request.method == 'OPTIONS':
+        print("✅ [GERAR_REFORCO] OPTIONS OK")
         return '', 200
     
-    dados = request.get_json()
-    id_aluno = dados.get('id_aluno')
-    ae_defasada = dados.get('ae_defasada', '')
-    contexto = dados.get('contexto', '')
-    
-    # Monta o prompt para a IA
-    prompt = f"""Você é um professor de Matemática experiente.
-Gere uma atividade de reforço personalizada para um aluno com as seguintes características:
+    try:
+        dados = request.get_json()
+        print(f"📦 [GERAR_REFORCO] Dados recebidos: {dados}")
+        
+        ae_defasada = dados.get('ae_defasada', '')
+        contexto = dados.get('contexto', '')
+        id_aluno = dados.get('id_aluno')
+        
+        print(f"🎯 [GERAR_REFORCO] AE: {ae_defasada}, Contexto: {contexto}")
+        
+        if not ae_defasada:
+            return jsonify({'sucesso': False, 'erro': 'Informe a AE defasada'}), 400
+        
+        # Monta o prompt
+        prompt = f"""Você é um professor de Matemática experiente.
+Gere uma atividade de reforço personalizada:
 
-- AE defasada (habilidade): {ae_defasada}
-- Contexto do aluno: {contexto}
+- AE defasada: {ae_defasada}
+- Contexto: {contexto if contexto else 'Sem contexto extra'}
 
 A atividade deve ter:
-1. 5 questões graduadas (fácil → médio → difícil)
-2. Linguagem simples e direta
-3. Exemplos resolvidos antes de cada questão
-4. Contextualização com situações do cotidiano
-5. Gabarito comentado ao final
-
-Formato: texto corrido, pronto para imprimir."""
-    
-    try:
-        # Chama a IA (adapte conforme seu provedor - Groq, Gemini, etc.)
-        resposta_ia = chamar_ia(prompt)  # ← sua função existente
+1. Explicação simples da habilidade
+2. 1 exemplo resolvido
+3. 5 questões graduadas (fácil → difícil)
+4. Gabarito comentado"""
         
-        return jsonify({
-            'sucesso': True,
-            'atividade': resposta_ia
-        })
+        print("🤖 [GERAR_REFORCO] Chamando IA...")
+        
+        # Tenta usar Groq (padrão do seu sistema)
+        from groq import Groq
+        client = Groq(api_key=GROQ_API_KEY)
+        
+        chat = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {"role": "system", "content": "Você é um professor de Matemática especialista em recuperação de aprendizagem."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.7,
+            max_tokens=2048
+        )
+        
+        resposta = chat.choices[0].message.content
+        print(f"✅ [GERAR_REFORCO] IA respondeu com {len(resposta)} caracteres")
+        
+        return jsonify({'sucesso': True, 'atividade': resposta})
+    
     except Exception as e:
+        import traceback
+        erro_detalhe = traceback.format_exc()
+        print(f"❌ [GERAR_REFORCO] ERRO: {erro_detalhe}")
         return jsonify({'sucesso': False, 'erro': str(e)}), 500
 
 # ==========================================================
