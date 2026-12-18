@@ -4352,6 +4352,9 @@ def corrigir_dissertativa():
         return jsonify({"sucesso": False, "erro": str(e)}), 500
     
     
+# ========================================================================
+# ✍️ ROTA GERAR ATIVIDADES DE REFORÇO PERSONALIZADAS (USANDO IA)
+# ========================================================================
 @app.route('/api/gerar_reforco', methods=['POST', 'OPTIONS'])
 def gerar_reforco():
     print("🔍 [GERAR_REFORCO] Rota chamada!")
