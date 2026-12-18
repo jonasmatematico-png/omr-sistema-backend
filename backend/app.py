@@ -4360,18 +4360,14 @@ def gerar_reforco():
     print("🔍 [GERAR_REFORCO] Rota chamada!")
     
     if request.method == 'OPTIONS':
-        print("✅ [GERAR_REFORCO] OPTIONS OK")
         return '', 200
     
     try:
         dados = request.get_json()
-        print(f"📦 [GERAR_REFORCO] Dados recebidos: {dados}")
+        print(f"📦 [GERAR_REFORCO] Dados: {dados}")
         
         ae_defasada = dados.get('ae_defasada', '')
         contexto = dados.get('contexto', '')
-        id_aluno = dados.get('id_aluno')
-        
-        print(f"🎯 [GERAR_REFORCO] AE: {ae_defasada}, Contexto: {contexto}")
         
         if not ae_defasada:
             return jsonify({'sucesso': False, 'erro': 'Informe a AE defasada'}), 400
@@ -4391,9 +4387,11 @@ A atividade deve ter:
         
         print("🤖 [GERAR_REFORCO] Chamando IA...")
         
-        # Tenta usar Groq (padrão do seu sistema)
-        from groq import Groq
-        client = Groq(api_key=GROQ_API_KEY)
+        # 🎯 USA O MESMO PADRÃO DO SEU SISTEMA
+        client = OpenAI(
+            api_key=groq_key,
+            base_url="https://api.groq.com/openai/v1"
+        )
         
         chat = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
