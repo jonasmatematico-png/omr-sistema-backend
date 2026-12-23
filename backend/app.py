@@ -4463,6 +4463,55 @@ Formato: texto organizado, pronto para imprimir."""
             'erro': f'Erro interno: {str(e)[:200]}'
         }), 500
 
+@app.route('/api/gerar_atividade_adaptada', methods=['POST'])
+def gerar_atividade_adaptada():
+    try:
+        dados = request.json
+        tipo_nee = dados.get('tipo_nee', 'NEE')
+        habilidade = dados.get('habilidade', '')
+        ano = dados.get('ano', '')
+        tipo_adaptacao = dados.get('tipo_adaptacao', 'automatica')
+        instrucoes = dados.get('instrucoes', '')
+        
+        # Monta o prompt específico para NEE
+        adaptacoes = {
+            'TEA': 'Use linguagem clara e direta. Estruture com tópicos visuais. Evite metáforas complexas.',
+            'TDAH': 'Divida em blocos curtos. Inclua pausas sugeridas. Use linguagem motivadora.',
+            'Deficiência Visual': 'Use fonte grande (14pt+). Descreva imagens detalhadamente.',
+            'Deficiência Auditiva': 'Priorize instruções escritas. Use apoio visual.',
+            'Deficiência Intelectual': 'Use linguagem simples e concreta. Inclua exemplos do cotidiano.',
+            'AH/SD': 'Inclua desafios extras. Proponha aprofundamento. Estimule criatividade.'
+        }
+        
+        adaptacao_texto = adaptacoes.get(tipo_nee, 'Adapte conforme as necessidades do aluno.')
+        
+        prompt = f"""Você é um especialista em educação especial. Crie uma atividade adaptada para aluno com {tipo_nee}, ano {ano}.
+
+Habilidade BNCC/Conteúdo: {habilidade}
+Tipo de adaptação: {tipo_adaptacao}
+Instruções adicionais: {instrucoes}
+Adaptação específica para {tipo_nee}: {adaptacao_texto}
+
+Estruture a atividade com:
+1. Título claro
+2. Objetivo de aprendizagem
+3. Instruções passo a passo
+4. Questões/atividades (adaptadas)
+5. Critérios de avaliação simplificados
+6. Sugestões de recursos de apoio
+
+Formato: texto claro, pronto para imprimir."""
+
+        # Chama a IA (use o mesmo método do /api/gerar_reforco)
+        resposta_ia = chamar_groq(prompt)  # ou gemini, conforme seu backend
+        
+        return jsonify({
+            'sucesso': True,
+            'atividade': resposta_ia
+        })
+    except Exception as e:
+        return jsonify({'sucesso': False, 'erro': str(e)}), 500
+
 # ==========================================================
 # 🚀 INICIALIZAÇÃO DO SERVIDOR (DEVE SER A ÚLTIMA COISA NO ARQUIVO!)
 # ==========================================================
