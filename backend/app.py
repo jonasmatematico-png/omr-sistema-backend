@@ -4512,6 +4512,138 @@ Formato: texto claro, pronto para imprimir."""
     except Exception as e:
         return jsonify({'sucesso': False, 'erro': str(e)}), 500
 
+# ========================================================================
+# 🤖 ROTA: GERAR ATIVIDADE ADAPTADA (AEE/INCLUSÃO)
+# ========================================================================
+@app.route('/api/gerar_atividade_adaptada', methods=['POST', 'OPTIONS'])
+def gerar_atividade_adaptada():
+    # 1. Responder ao preflight do CORS
+    if request.method == 'OPTIONS':
+        return '', 204
+        
+    try:
+        data = request.json
+        tipo_nee = data.get('tipo_nee', 'NEE')
+        habilidade = data.get('habilidade', '')
+        ano = data.get('ano', '')
+        tipo_adaptacao = data.get('tipo_adaptacao', 'automatica')
+        instrucoes = data.get('instrucoes', '')
+        
+        if not habilidade:
+            return jsonify({'sucesso': False, 'erro': 'Habilidade/conteúdo não informado'}), 400
+            
+        print(f"🤖 [GERAR_ADAPTADA] NEE: {tipo_nee}, Habilidade: {habilidade}, Ano: {ano}")
+        
+        # 2. Pega a chave da Groq (MESMO PADRÃO DO GERAR_REFORCO)
+        import os
+        groq_key = os.environ.get('GROQ_API_KEY')
+        if not groq_key:
+            print("❌ [GERAR_ADAPTADA] Chave GROQ_API_KEY não configurada!")
+            return jsonify({
+                'sucesso': False, 
+                'erro': 'Chave da IA não configurada no servidor.'
+            }), 500
+        
+        # 3. Chama a Groq (MESMO PADRÃO)
+        from openai import OpenAI
+        client = OpenAI(
+            api_key=groq_key,
+            base_url="https://api.groq.com/openai/v1"
+        )
+        
+        # 🎯 MESMO MODELO QUE JÁ FUNCIONA
+        modelo = 'qwen/qwen3.8-27b'
+        
+        # Adaptações específicas por tipo de NEE
+        adaptacoes = {
+            'TEA': 'Use linguagem clara e direta. Estruture com tópicos visuais. Evite metáforas complexas. Inclua rotina previsível. Use reforço positivo.',
+            'TDAH': 'Divida em blocos curtos (máx 5 questões). Inclua pausas sugeridas. Use linguagem motivadora. Varie tipos de atividade.',
+            'Deficiência Visual': 'Use fonte grande (14pt+). Descreva imagens detalhadamente. Use alto contraste. Evite dependência visual excessiva.',
+            'Deficiência Auditiva': 'Priorize instruções escritas. Use apoio visual (diagramas, imagens). Evite dependência de áudio.',
+            'Deficiência Intelectual': 'Use linguagem simples e concreta. Inclua exemplos do cotidiano. Reduza complexidade. Use apoio visual.',
+            'AH/SD': 'Inclua desafios extras. Proponha aprofundamento. Estimule criatividade. Ofereça problemas abertos.',
+            'Múltiplas': 'Combine adaptações visuais, simplificação linguística e apoio concreto.'
+        }
+        
+        adaptacao_texto = adaptacoes.get(tipo_nee, 'Adapte conforme as necessidades do aluno.')
+        
+        # Monta o prompt pedagógico específico para NEE
+        prompt = f"""Você é um especialista em educação especial e inclusão escolar no Brasil.
+
+Crie uma ATIVIDADE ADAPTADA para aluno com Necessidade Educacional Especial (NEE).
+
+DADOS DO ALUNO:
+- Tipo de NEE: {tipo_nee}
+- Ano escolar: {ano if ano else 'não informado'}
+- Habilidade BNCC/Conteúdo: {habilidade}
+- Tipo de adaptação solicitada: {tipo_adaptacao}
+- Instruções adicionais: {instrucoes if instrucoes else 'Nenhuma'}
+
+DIRETRIZES DE ADAPTAÇÃO PARA {tipo_nee}:
+{adaptacao_texto}
+
+A atividade deve conter:
+1. 📌 Título claro da atividade
+2. 🎯 Objetivo de aprendizagem (adaptado)
+3. 📖 Explicação simples da habilidade (linguagem acessível)
+4. ✏️ 1 exemplo resolvido passo a passo (com apoio visual descrito)
+5. 📝 5 questões graduadas (fácil → médio → difícil), adaptadas conforme a NEE
+6. ✅ Gabarito comentado
+7. 🧰 Sugestões de recursos de apoio (materiais concretos, tecnologia assistiva)
+8. ⏰ Tempo sugerido e pausas recomendadas
+
+Use linguagem acolhedora, sem constranger o aluno. Contextualize com situações do cotidiano brasileiro.
+Formato: texto organizado, pronto para imprimir em fonte grande."""
+        
+        print(f"🚀 [GERAR_ADAPTADA] Chamando Groq com modelo {modelo}...")
+        
+        chat_completion = client.chat.completions.create(
+            messages=[
+                {
+                    "role": "system",
+                    "content": "Você é um especialista em educação especial e inclusão escolar no Brasil, com profundo conhecimento da BNCC, das Diretrizes Nacionais para Educação Especial e das adaptações curriculares. Responda sempre em português do Brasil, com linguagem clara, didática e acolhedora."
+                },
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            model=modelo,
+            temperature=0.7,
+            max_tokens=4000,
+        )
+        
+        texto_final = chat_completion.choices[0].message.content
+        print(f"✅ [GERAR_ADAPTADA] Sucesso! Resposta com {len(texto_final)} caracteres")
+        
+        return jsonify({
+            'sucesso': True, 
+            'atividade': texto_final
+        })
+        
+    except Exception as e:
+        import traceback
+        erro_detalhado = traceback.format_exc()
+        print(f"❌ [GERAR_ADAPTADA] ERRO DETALHADO:\n{erro_detalhado}")
+        
+        erro_str = str(e).lower()
+        if 'rate_limit' in erro_str or '429' in erro_str:
+            return jsonify({
+                'sucesso': False, 
+                'erro': '⏰ Limite de requisições atingido. Aguarde alguns segundos e tente novamente.'
+            }), 429
+        
+        if 'api_key' in erro_str or 'authentication' in erro_str or '401' in erro_str:
+            return jsonify({
+                'sucesso': False, 
+                'erro': '🔑 Chave da API inválida. Contate o administrador.'
+            }), 401
+        
+        return jsonify({
+            'sucesso': False, 
+            'erro': f'Erro interno: {str(e)[:200]}'
+        }), 500
+
 # ==========================================================
 # 🚀 INICIALIZAÇÃO DO SERVIDOR (DEVE SER A ÚLTIMA COISA NO ARQUIVO!)
 # ==========================================================
