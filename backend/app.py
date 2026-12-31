@@ -4599,16 +4599,24 @@ Formato: texto organizado, pronto para imprimir em fonte grande."""
 
 # No seu app.py, adicione ou substitua a rota de teste:
 
-@app.route("/api/agente/sugerir_adaptacao", methods=["POST"])
+# No seu app.py (certifique-se de que 'request' está importado no topo: from flask import Flask, request, jsonify)
+
+@app.route("/api/agente/sugerir_adaptacao", methods=["GET", "POST"])
 def sugerir_adaptacao():
-    """Rota que recebe uma dúvida/prova e usa o Agente para sugerir adaptação"""
+    """Rota que sugere adaptação pedagógica (aceita GET para teste e POST para o app)"""
     try:
-        dados = request.json
-        aluno_id = str(dados.get("aluno_id"))
-        disciplina = dados.get("disciplina", "Matemática")
-        tema = dados.get("tema", "Frações")
+        # 1. Verifica se veio por GET (navegador) ou POST (frontend)
+        if request.method == "GET":
+            aluno_id = request.args.get("aluno_id", "23") # Padrão 23 para teste fácil
+            disciplina = request.args.get("disciplina", "Matemática")
+            tema = request.args.get("tema", "Frações")
+        else:
+            dados = request.json
+            aluno_id = str(dados.get("aluno_id", "23"))
+            disciplina = dados.get("disciplina", "Matemática")
+            tema = dados.get("tema", "Frações")
         
-        # Chamamos o cérebro do agente
+        # 2. Chama o cérebro do agente
         from agente.core import executar_agente
         
         sugestao_ia = executar_agente(
@@ -4618,6 +4626,7 @@ def sugerir_adaptacao():
         
         return {
             "sucesso": True,
+            "aluno_testado": aluno_id,
             "sugestao_ia": sugestao_ia
         }, 200
         
