@@ -1,8 +1,12 @@
 # agente/tools.py
+from dotenv import load_dotenv
 from supabase import create_client
 import os
 
-# Conexão com Supabase (ajuste conforme você já faz no seu sistema)
+# Carrega as variáveis do .env
+load_dotenv()
+
+# Conexão com Supabase
 supabase = create_client(
     os.getenv("SUPABASE_URL"),
     os.getenv("SUPABASE_KEY")
