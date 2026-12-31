@@ -4597,27 +4597,32 @@ Formato: texto organizado, pronto para imprimir em fonte grande."""
 
 # No seu app.py, adicione esta rota:
 
-@app.route("/api/agente/teste_perfil/<aluno_id>", methods=["GET"])
-def teste_perfil_agente(aluno_id):
-    """Rota para testar a ferramenta do agente IA"""
+# No seu app.py, adicione ou substitua a rota de teste:
+
+@app.route("/api/agente/sugerir_adaptacao", methods=["POST"])
+def sugerir_adaptacao():
+    """Rota que recebe uma dúvida/prova e usa o Agente para sugerir adaptação"""
     try:
-        # Importa a ferramenta que acabamos de criar
-        from agente.tools import buscar_perfil_aluno
+        dados = request.json
+        aluno_id = str(dados.get("aluno_id"))
+        disciplina = dados.get("disciplina", "Matemática")
+        tema = dados.get("tema", "Frações")
         
-        # Executa a ferramenta
-        resultado = buscar_perfil_aluno(aluno_id)
+        # Chamamos o cérebro do agente
+        from agente.core import executar_agente
+        
+        sugestao_ia = executar_agente(
+            objetivo=f"Sugira uma adaptação pedagógica para uma atividade de {disciplina} sobre {tema}.",
+            contexto={"aluno_id": aluno_id, "disciplina": disciplina, "tema": tema}
+        )
         
         return {
             "sucesso": True,
-            "mensagem": "Agente executou a ferramenta com sucesso!",
-            "dados": resultado
+            "sugestao_ia": sugestao_ia
         }, 200
         
     except Exception as e:
-        return {
-            "sucesso": False,
-            "erro": str(e)
-        }, 500
+        return {"sucesso": False, "erro": str(e)}, 500
 
 # ==========================================================
 # 🚀 INICIALIZAÇÃO DO SERVIDOR (DEVE SER A ÚLTIMA COISA NO ARQUIVO!)
