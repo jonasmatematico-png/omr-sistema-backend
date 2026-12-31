@@ -1,28 +1,24 @@
 # agente/tools.py
-from dotenv import load_dotenv
-from supabase import create_client
 import os
+from supabase import create_client, Client
 
-# Carrega as variáveis do .env
-load_dotenv()
+# 1. Tenta importar o cliente já criado no app.py (evita duplicidade)
+# Se der erro (ex: importação circular), ele cria um novo (funciona no Render)
+try:
+    from app import supabase
+except ImportError:
+    supabase: Client = create_client(
+        os.getenv("SUPABASE_URL"),
+        os.getenv("SUPABASE_KEY")
+    )
 
-# Conexão com Supabase
-supabase = create_client(
-    os.getenv("SUPABASE_URL"),
-    os.getenv("SUPABASE_KEY")
-)
-
+# ═══════════════════════════════════════════════════════
+# FERRAMENTA 1: Buscar perfil do aluno (TEA/TDAH)
+# ═══════════════════════════════════════════════════════
 def buscar_perfil_aluno(aluno_id: str) -> dict:
     """
-    Busca o perfil de inclusão do aluno (TEA, TDAH, neurotípico).
-    
+    Busca o perfil de inclusão do aluno no Supabase.
     Use SEMPRE antes de adaptar qualquer atividade.
-    
-    Args:
-        aluno_id: ID do aluno no Supabase
-    
-    Returns:
-        dict com dados do perfil (nivel, observacoes, etc)
     """
     try:
         resultado = supabase.table("perfis_inclusao") \
@@ -33,7 +29,6 @@ def buscar_perfil_aluno(aluno_id: str) -> dict:
         if resultado.data:
             return resultado.data[0]
         else:
-            # Se não encontrar, retorna perfil padrão
             return {
                 "aluno_id": aluno_id,
                 "nivel": "neurotipico",

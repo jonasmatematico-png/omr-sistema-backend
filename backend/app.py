@@ -4595,6 +4595,30 @@ Formato: texto organizado, pronto para imprimir em fonte grande."""
             'erro': f'Erro interno: {str(e)[:200]}'
         }), 500
 
+# No seu app.py, adicione esta rota:
+
+@app.route("/api/agente/teste_perfil/<aluno_id>", methods=["GET"])
+def teste_perfil_agente(aluno_id):
+    """Rota para testar a ferramenta do agente IA"""
+    try:
+        # Importa a ferramenta que acabamos de criar
+        from agente.tools import buscar_perfil_aluno
+        
+        # Executa a ferramenta
+        resultado = buscar_perfil_aluno(aluno_id)
+        
+        return {
+            "sucesso": True,
+            "mensagem": "Agente executou a ferramenta com sucesso!",
+            "dados": resultado
+        }, 200
+        
+    except Exception as e:
+        return {
+            "sucesso": False,
+            "erro": str(e)
+        }, 500
+
 # ==========================================================
 # 🚀 INICIALIZAÇÃO DO SERVIDOR (DEVE SER A ÚLTIMA COISA NO ARQUIVO!)
 # ==========================================================
