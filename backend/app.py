@@ -4595,10 +4595,6 @@ Formato: texto organizado, pronto para imprimir em fonte grande."""
             'erro': f'Erro interno: {str(e)[:200]}'
         }), 500
 
-# No seu app.py, adicione esta rota:
-
-# No seu app.py, adicione ou substitua a rota de teste:
-
 # No seu app.py (certifique-se de que 'request' está importado no topo: from flask import Flask, request, jsonify)
 
 @app.route("/api/agente/sugerir_adaptacao", methods=["GET", "POST"])
