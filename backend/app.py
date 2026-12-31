@@ -4629,6 +4629,45 @@ def sugerir_adaptacao():
     except Exception as e:
         return {"sucesso": False, "erro": str(e)}, 500
 
+# No seu app.py
+
+@app.route("/api/agente/diagnostico_groq", methods=["GET"])
+def diagnostico_groq():
+    """Verifica se a Groq está configurada e lista modelos disponíveis"""
+    try:
+        from groq import Groq
+        
+        # 1. Verifica se a chave existe
+        groq_key = os.getenv("GROQ_API_KEY")
+        if not groq_key:
+            return {
+                "sucesso": False,
+                "erro": "GROQ_API_KEY não está configurada no Render!",
+                "dica": "Vá em Render -> Seu Serviço -> Environment -> Adicione GROQ_API_KEY"
+            }, 400
+        
+        # 2. Tenta conectar com a Groq
+        client = Groq(api_key=groq_key)
+        
+        # 3. Lista os modelos disponíveis
+        modelos = client.models.list()
+        modelos_disponiveis = [m.id for m in modelos.data]
+        
+        return {
+            "sucesso": True,
+            "mensagem": "Conexão com Groq OK!",
+            "chave_configurada": f"{groq_key[:10]}...{groq_key[-5:]}",  # Mostra só um pedaço
+            "total_modelos": len(modelos_disponiveis),
+            "modelos_disponiveis": modelos_disponiveis[:10]  # Mostra os 10 primeiros
+        }, 200
+        
+    except Exception as e:
+        return {
+            "sucesso": False,
+            "erro": str(e),
+            "dica": "Verifique se a GROQ_API_KEY está correta no Render"
+        }, 500
+
 # ==========================================================
 # 🚀 INICIALIZAÇÃO DO SERVIDOR (DEVE SER A ÚLTIMA COISA NO ARQUIVO!)
 # ==========================================================
