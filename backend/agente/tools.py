@@ -2,8 +2,6 @@
 import os
 from supabase import create_client, Client
 
-# 1. Tenta importar o cliente já criado no app.py (evita duplicidade)
-# Se der erro (ex: importação circular), ele cria um novo (funciona no Render)
 try:
     from app import supabase
 except ImportError:
@@ -12,16 +10,14 @@ except ImportError:
         os.getenv("SUPABASE_KEY")
     )
 
-# ═══════════════════════════════════════════════════════
-# FERRAMENTA 1: Buscar perfil do aluno (TEA/TDAH)
-# ═══════════════════════════════════════════════════════
 def buscar_perfil_aluno(aluno_id: str) -> dict:
     """
     Busca o perfil de inclusão do aluno no Supabase.
     Use SEMPRE antes de adaptar qualquer atividade.
     """
     try:
-        resultado = supabase.table("perfis_inclusao") \
+        # MUDOU AQUI: de "perfis_inclusao" para "perfis_nee"
+        resultado = supabase.table("perfis_nee") \
             .select("*") \
             .eq("aluno_id", aluno_id) \
             .execute()
