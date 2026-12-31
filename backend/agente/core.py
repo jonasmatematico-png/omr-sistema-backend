@@ -51,7 +51,7 @@ def executar_agente(objetivo: str, contexto: dict):
 
     # 1. PENSAR: Manda a situação para a Groq
     resposta = client.chat.completions.create(
-        model="llama-3.1-8b-instant", # Modelo rápido e poderoso da Groq
+        model="openai/gpt-oss-120b", # Modelo rápido e poderoso da Groq
         messages=mensagens,
         tools=FERRAMENTAS_DISPONIVEIS,
         tool_choice="auto"
@@ -80,7 +80,7 @@ def executar_agente(objetivo: str, contexto: dict):
                 
                 # 4. PENSAR DE NOVO: A IA agora tem os dados reais e vai gerar a resposta final
                 resposta_final = client.chat.completions.create(
-                    model="llama-3.1-8b-instant",
+                    model="openai/gpt-oss-120b",
                     messages=mensagens
                 )
                 return resposta_final.choices[0].message.content
