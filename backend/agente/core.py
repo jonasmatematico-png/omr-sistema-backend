@@ -2,7 +2,7 @@
 import os
 import json
 from groq import Groq
-from agente.tools import buscar_perfil_aluno, buscar_svg_tematico  # <-- UMA SÓ LINHA
+from agente.tools import buscar_perfil_aluno, buscar_svg_tematico
 
 # Inicializa o cliente Groq
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
@@ -19,6 +19,7 @@ REGRAS:
 4. Se o aluno for TDAH ou TEA, priorize estratégias visuais e exemplos resolvidos.
 5. Seja empático, direto e profissional (linguagem de professor para professor).
 6. Mencione os recursos visuais sugeridos (SVGs) na sua resposta final.
+7. Quando tiver todas as informações necessárias, gere a resposta final em texto. NÃO chame mais ferramentas.
 """
 
 # Definimos quais ferramentas o agente tem permissão para usar
@@ -63,60 +64,63 @@ FERRAMENTAS_DISPONIVEIS = [
     }
 ]
 
-def executar_agente(objetivo: str, contexto: dict):
+# Mapeamento das funções disponíveis
+FUNCOES_DISPONIVEIS = {
+    "buscar_perfil_aluno": buscar_perfil_aluno,
+    "buscar_svg_tematico": buscar_svg_tematico,
+}
+
+def executar_agente(objetivo: str, contexto: dict, max_iteracoes=5):
     """
-    O Loop principal do Agente (ReAct simplificado)
+    Loop ReAct completo: pensa, age, observa e repete até gerar resposta final.
     """
     mensagens = [
         {"role": "system", "content": PROMPT_SISTEMA},
         {"role": "user", "content": f"Objetivo: {objetivo}\n\nContexto inicial: {json.dumps(contexto)}"}
     ]
 
-    # 1. PENSAR: Manda a situação para a Groq
-    resposta = client.chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=mensagens,
-        tools=FERRAMENTAS_DISPONIVEIS,
-        tool_choice="auto"
-    )
-    
-    msg = resposta.choices[0].message
-    mensagens.append(msg)
+    for iteracao in range(max_iteracoes):
+        print(f"\n🔄 Iteração {iteracao + 1}/{max_iteracoes}")
+        
+        # 1. PENSAR: Chama a Groq com as ferramentas disponíveis
+        resposta = client.chat.completions.create(
+            model="openai/gpt-oss-120b",
+            messages=mensagens,
+            tools=FERRAMENTAS_DISPONIVEIS,
+            tool_choice="auto"
+        )
+        
+        msg = resposta.choices[0].message
+        mensagens.append(msg)
 
-    # 2. AGIR: Se a IA decidiu chamar uma ferramenta...
-    if msg.tool_calls:
+        # 2. Se NÃO há tool_calls, a IA gerou a resposta final!
+        if not msg.tool_calls:
+            print("✅ IA gerou resposta final!")
+            return msg.content
+
+        # 3. AGIR: Executa cada ferramenta chamada
+        print(f"🛠️ IA chamou {len(msg.tool_calls)} ferramenta(s)")
         for tool_call in msg.tool_calls:
             nome_funcao = tool_call.function.name
             args = json.loads(tool_call.function.arguments)
             
-            # Executa a função real baseada no nome
-            if nome_funcao == "buscar_perfil_aluno":
-                resultado_real = buscar_perfil_aluno(args["aluno_id"])
-                
-            elif nome_funcao == "buscar_svg_tematico":
-                resultado_real = buscar_svg_tematico(
-                    tema=args.get("tema", ""),
-                    disciplina=args.get("disciplina", "Matemática")
-                )
+            print(f"   → Executando: {nome_funcao}({args})")
+            
+            # Executa a função real
+            if nome_funcao in FUNCOES_DISPONIVEIS:
+                resultado_real = FUNCOES_DISPONIVEIS[nome_funcao](**args)
             else:
                 resultado_real = {"erro": f"Ferramenta desconhecida: {nome_funcao}"}
             
-            # 3. OBSERVAR: Devolve o resultado real para a IA continuar pensando
+            print(f"   ✅ Resultado: {json.dumps(resultado_real, ensure_ascii=False)[:100]}...")
+            
+            # 4. OBSERVAR: Devolve o resultado para a IA
             mensagens.append({
                 "role": "tool",
                 "tool_call_id": tool_call.id,
                 "name": nome_funcao,
-                "content": json.dumps(resultado_real)
+                "content": json.dumps(resultado_real, ensure_ascii=False)
             })
-        
-        # 4. PENSAR DE NOVO: A IA agora tem os dados reais e vai gerar a resposta final
-        resposta_final = client.chat.completions.create(
-            model="openai/gpt-oss-120b",
-            messages=mensagens,
-            tools=FERRAMENTAS_DISPONIVEIS,
-            tool_choice="none"  # <--- FORÇA A IA A GERAR TEXTO, NÃO CHAMAR FERRAMENTA
-        )
-        return resposta_final.choices[0].message.content
-
-    # Se não chamou ferramenta, retorna a resposta direta
-    return msg.content
+    
+    # Se estourou o limite de iterações
+    return "⚠️ O agente atingiu o limite de iterações sem gerar resposta final. Tente novamente com um objetivo mais específico."
