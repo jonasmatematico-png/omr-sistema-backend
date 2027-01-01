@@ -112,7 +112,8 @@ def executar_agente(objetivo: str, contexto: dict):
         # 4. PENSAR DE NOVO: A IA agora tem os dados reais e vai gerar a resposta final
         resposta_final = client.chat.completions.create(
             model="openai/gpt-oss-120b",
-            messages=mensagens
+            messages=mensagens,
+            tools=FERRAMENTAS_DISPONIVEIS  # <--- O SEGREDO ESTÁ AQUI!
         )
         return resposta_final.choices[0].message.content
 
