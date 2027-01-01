@@ -43,6 +43,7 @@ except ImportError:
 # 🔑 CRIAÇÃO DO OBJETO FLASK E CONFIGURAÇÃO INICIAL
 # ==========================================================
 app = Flask(__name__)
+app.json.ensure_ascii = False
 CORS(app)
 
 # ==========================================================
