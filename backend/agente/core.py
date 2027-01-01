@@ -113,7 +113,8 @@ def executar_agente(objetivo: str, contexto: dict):
         resposta_final = client.chat.completions.create(
             model="openai/gpt-oss-120b",
             messages=mensagens,
-            tools=FERRAMENTAS_DISPONIVEIS  # <--- O SEGREDO ESTÁ AQUI!
+            tools=FERRAMENTAS_DISPONIVEIS,
+            tool_choice="none"  # <--- FORÇA A IA A GERAR TEXTO, NÃO CHAMAR FERRAMENTA
         )
         return resposta_final.choices[0].message.content
 
