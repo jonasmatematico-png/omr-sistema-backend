@@ -4633,7 +4633,20 @@ def sugerir_adaptacao():
 # ========================================================================
 # NOVA ROTA — Etapa B: Salvar sugestão no prontuário
 # ========================================================================
+from functools import wraps
+
+def requer_auth(f):
+    @wraps(f)
+    def decorada(*args, **kwargs):
+        auth_header = request.headers.get('Authorization', '')
+        if not auth_header.startswith('Bearer '):
+            return {"sucesso": False, "erro": "Não autenticado"}, 401
+        # Opcional: validar token com supabase.auth.get_user()
+        return f(*args, **kwargs)
+    return decorada
+
 @app.route("/api/agente/salvar_sugestao", methods=["POST"])
+@requer_auth
 def salvar_sugestao():
     """Salva a sugestão do agente no prontuário do aluno (adaptacoes_geradas)"""
     try:
@@ -4669,15 +4682,15 @@ def salvar_sugestao():
         
         # Insere no banco
         resultado = supabase.table("adaptacoes_geradas").insert({
-            "aluno_id": int(aluno_id),
-            "perfil_nee_id": perfil_nee_id,
+            "aluno_id": aluno_id,
+            "perfil_nee_id": perfil_nee_id,  
             "atividade_original": atividade_original,
             "atividade_adaptada": atividade_adaptada,
             "prompt_usado": prompt_usado,
             "feedback_professor": feedback,
             "comentario_feedback": texto_editado if feedback == "editada" else None,
             "gerado_por": professor_email or "agente_ia_piloto",
-            "criado_em": "now()"
+            "criado_em": datetime.now().isoformat()
         }).execute()
         
         return {
