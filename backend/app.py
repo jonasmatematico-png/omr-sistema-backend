@@ -4630,6 +4630,65 @@ def sugerir_adaptacao():
     except Exception as e:
         return {"sucesso": False, "erro": str(e)}, 500
 
+# ========================================================================
+# NOVA ROTA — Etapa B: Salvar sugestão no prontuário
+# ========================================================================
+@app.route("/api/agente/salvar_sugestao", methods=["POST"])
+def salvar_sugestao():
+    """Salva a sugestão do agente no prontuário do aluno (adaptacoes_geradas)"""
+    try:
+        dados = request.json
+        
+        aluno_id = dados.get("aluno_id")
+        perfil_nee_id = dados.get("perfil_nee_id")
+        tema = dados.get("tema", "")
+        disciplina = dados.get("disciplina", "")
+        texto_sugestao = dados.get("texto_sugestao", "")
+        feedback = dados.get("feedback", "aprovada")  # aprovada/editada/recusada
+        texto_editado = dados.get("texto_editado", "")
+        prompt_usado = dados.get("prompt_usado", "")
+        professor_email = dados.get("professor_email", "")
+        
+        if not aluno_id or not texto_sugestao:
+            return {"sucesso": False, "erro": "aluno_id e texto_sugestao são obrigatórios"}, 400
+        
+        # Monta os JSONs obrigatórios
+        atividade_original = {
+            "tema": tema,
+            "disciplina": disciplina,
+            "contexto": "Solicitação de adaptação via Agente IA (piloto)"
+        }
+        
+        atividade_adaptada = {
+            "texto": texto_sugestao,
+            "texto_editado": texto_editado if feedback == "editada" else None,
+            "svg_referencia": "parametrico:fracao_pizza?partes=8",
+            "tipo_adaptacao": "sugestao_agente_ia",
+            "feedback": feedback
+        }
+        
+        # Insere no banco
+        resultado = supabase.table("adaptacoes_geradas").insert({
+            "aluno_id": int(aluno_id),
+            "perfil_nee_id": perfil_nee_id,
+            "atividade_original": atividade_original,
+            "atividade_adaptada": atividade_adaptada,
+            "prompt_usado": prompt_usado,
+            "feedback_professor": feedback,
+            "comentario_feedback": texto_editado if feedback == "editada" else None,
+            "gerado_por": professor_email or "agente_ia_piloto",
+            "criado_em": "now()"
+        }).execute()
+        
+        return {
+            "sucesso": True,
+            "mensagem": f"Sugestão {feedback} registrada no prontuário.",
+            "id_registro": resultado.data[0]["id"] if resultado.data else None
+        }, 201
+        
+    except Exception as e:
+        return {"sucesso": False, "erro": str(e)}, 500
+
 # No seu app.py
 
 @app.route("/api/agente/diagnostico_groq", methods=["GET"])
