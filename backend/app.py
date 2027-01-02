@@ -4599,7 +4599,9 @@ Formato: texto organizado, pronto para imprimir em fonte grande."""
 # No seu app.py (certifique-se de que 'request' está importado no topo: from flask import Flask, request, jsonify)
 
 @app.route("/api/agente/sugerir_adaptacao", methods=["GET", "POST"])
+@requer_auth  # <--- ADICIONE ESTA LINHA AQUI
 def sugerir_adaptacao():
+    # ... (o resto do código continua igual)
     """Rota que sugere adaptação pedagógica (aceita GET para teste e POST para o app)"""
     try:
         # 1. Verifica se veio por GET (navegador) ou POST (frontend)
